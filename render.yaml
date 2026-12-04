@@ -10,6 +10,9 @@ services:
     # Palavras-passe das contas iniciais (ver seed.py). "sync: false" faz o Render
     # pedir o valor no painel, em vez de o guardar neste ficheiro público.
     envVars:
+      # chave que assina os JWT: o Render gera um valor aleatório e guarda-o
+      - key: JWT_SECRET
+        generateValue: true
       - key: PASSWORD_ADMIN
         sync: false
       - key: PASSWORD_DIOGO

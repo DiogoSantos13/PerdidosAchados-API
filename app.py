@@ -18,10 +18,11 @@ Endpoints:
     DELETE /api/objetos/<id>       elimina um objeto         (dono ou admin)
     GET    /api/fotos/<ficheiro>   devolve a fotografia de um objeto
 
-Autenticação: cabeçalho HTTP  "Authorization: Bearer <token>".
+Autenticação: cabeçalho HTTP  "Authorization: Bearer <token>", onde o token
+é um JWT (JSON Web Token) assinado com HS256 — ver criar_sessao().
 
 Para correr localmente:
-    pip install flask
+    pip install -r requirements.txt
     python app.py
 """
 
@@ -33,6 +34,7 @@ import secrets
 import sqlite3
 from datetime import date, datetime, timedelta
 
+import jwt   # biblioteca PyJWT
 from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -54,6 +56,13 @@ CATEGORIAS_VALIDAS = (
 REGEX_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # um token deixa de ser válido ao fim deste tempo (obriga a novo login)
 VALIDADE_SESSAO = timedelta(days=30)
+
+# Chave secreta que assina os JWT. Tem de vir de uma variável de ambiente
+# (no Render: JWT_SECRET); quem a conhecesse podia fabricar tokens válidos.
+# Sem a variável gera-se uma chave aleatória: funciona, mas os tokens deixam
+# de ser válidos sempre que a API reinicia (obriga a novo login).
+JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_hex(32)
+JWT_ALGORITMO = "HS256"
 
 app = Flask(__name__)
 # limita o tamanho dos pedidos (as fotografias chegam em Base64 dentro do JSON)
@@ -97,7 +106,7 @@ def criar_tabelas():
         );
 
         CREATE TABLE IF NOT EXISTS sessoes (
-            token         TEXT PRIMARY KEY,
+            token         TEXT PRIMARY KEY,   -- jti (identificador) do JWT
             utilizador_id INTEGER NOT NULL REFERENCES utilizadores(id) ON DELETE CASCADE,
             criado_em     TEXT NOT NULL
         );
@@ -140,20 +149,37 @@ def token_do_pedido():
     return cabecalho[len("Bearer "):].strip() or None
 
 
+def ler_jwt(token):
+    """Verifica a assinatura e a validade (exp) de um JWT.
+
+    Devolve o conteúdo (payload) ou None se o token for inválido, estiver
+    adulterado ou tiver expirado.
+    """
+    try:
+        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITMO])
+    except jwt.PyJWTError:
+        return None
+
+
 def utilizador_autenticado():
     """Devolve o utilizador dono do token enviado no pedido, ou None.
 
-    Tokens com mais de VALIDADE_SESSAO são recusados (sessão expirada).
+    1) o JWT tem de ter assinatura válida e não estar expirado (30 dias);
+    2) o identificador do token (jti) tem de existir na tabela de sessões:
+       é isto que permite o logout — ao terminar sessão o jti é apagado e o
+       token deixa logo de funcionar, mesmo antes de expirar.
     """
     token = token_do_pedido()
     if token is None:
         return None
-    limite = (datetime.now() - VALIDADE_SESSAO).isoformat(timespec="seconds")
+    dados = ler_jwt(token)
+    if dados is None or not str(dados.get("sub", "")).isdigit():
+        return None
     return obter_bd().execute(
         """SELECT u.* FROM utilizadores u
            JOIN sessoes s ON s.utilizador_id = u.id
-           WHERE s.token = ? AND s.criado_em >= ?""",
-        (token, limite),
+           WHERE s.token = ? AND u.id = ?""",
+        (dados.get("jti"), int(dados.get("sub", 0))),
     ).fetchone()
 
 
@@ -193,13 +219,29 @@ SQL_OBJETOS = """
 
 
 def criar_sessao(utilizador_id):
-    """Gera um token aleatório e regista-o na tabela de sessões."""
-    token = secrets.token_hex(32)
+    """Cria um JWT para o utilizador e regista a sessão.
+
+    O JWT leva no conteúdo (payload):
+        sub — id do utilizador
+        jti — identificador único deste token (guardado na tabela sessoes)
+        iat — quando foi criado
+        exp — quando expira (agora + 30 dias)
+    e é assinado com JWT_SECRET (HS256), por isso não pode ser alterado
+    sem a API dar por isso.
+    """
+    jti = secrets.token_hex(16)
+    agora = datetime.now()
     obter_bd().execute(
         "INSERT INTO sessoes (token, utilizador_id, criado_em) VALUES (?, ?, ?)",
-        (token, utilizador_id, datetime.now().isoformat(timespec="seconds")),
+        (jti, utilizador_id, agora.isoformat(timespec="seconds")),
     )
-    return token
+    conteudo = {
+        "sub": str(utilizador_id),
+        "jti": jti,
+        "iat": int(agora.timestamp()),
+        "exp": int((agora + VALIDADE_SESSAO).timestamp()),
+    }
+    return jwt.encode(conteudo, JWT_SECRET, algorithm=JWT_ALGORITMO)
 
 
 def validar_objeto(dados, parcial):
@@ -353,11 +395,12 @@ def login():
 @app.post("/api/auth/logout")
 def logout():
     """Termina a sessão no servidor: o token deixa de funcionar."""
-    token = token_do_pedido()
-    if token is None:
+    dados = ler_jwt(token_do_pedido() or "")
+    if dados is None:
         return erro("É necessário iniciar sessão.", 401)
     bd = obter_bd()
-    bd.execute("DELETE FROM sessoes WHERE token = ?", (token,))
+    # apagar o jti invalida o token, mesmo que ainda não tenha expirado
+    bd.execute("DELETE FROM sessoes WHERE token = ?", (dados.get("jti"),))
     bd.commit()
     return jsonify({"code": "200", "description": "Sessão terminada."})
 

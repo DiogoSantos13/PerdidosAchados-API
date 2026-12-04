@@ -65,10 +65,15 @@ Para recriar as contas no PC: parar a API, apagar `perdidos_achados.db` e voltar
 | DELETE | `/api/objetos/{id}` | Eliminar objeto | dono ou admin |
 | GET | `/api/fotos/{ficheiro}` | Fotografia | livre |
 
-Autenticação: cabeçalho `Authorization: Bearer <token>`. Os tokens expiram ao fim de 30 dias
-e são apagados no servidor ao terminar sessão. Erros devolvem sempre `{"erro": "mensagem"}`.
+Autenticação: cabeçalho `Authorization: Bearer <token>`, em que o token é um **JWT**
+(JSON Web Token) assinado com HS256 pela chave `JWT_SECRET` (variável de ambiente; no Render
+é gerada automaticamente pelo `render.yaml`). O JWT leva o id do utilizador (`sub`), um
+identificador único (`jti`) e a data de expiração (`exp`, 30 dias).
+O `jti` fica guardado na tabela `sessoes`: ao terminar sessão é apagado e o token deixa logo
+de funcionar, mesmo antes de expirar. Erros devolvem sempre `{"erro": "mensagem"}`.
 
 ## Bibliotecas
 
 - [Flask](https://flask.palletsprojects.com/) (BSD) e Werkzeug (hash das palavras-passe)
+- [PyJWT](https://pyjwt.readthedocs.io/) (MIT) — criar e verificar os JWT
 - [Gunicorn](https://gunicorn.org/) (MIT) — servidor para produção

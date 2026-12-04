@@ -1,3 +1,5 @@
 flask>=3.0
+# JWT (JSON Web Tokens) para a autenticação
+PyJWT>=2.8
 # servidor WSGI para produção (Render, Railway, etc.)
 gunicorn>=22.0
