@@ -6,6 +6,7 @@ as regras de avaliação. As coordenadas são aproximadas e correspondem à zona
 do campus de Tomar (Quinta do Contador) — ajustem-nas se quiserem maior rigor.
 """
 
+import os
 from datetime import date, datetime, timedelta
 
 from werkzeug.security import generate_password_hash
@@ -13,10 +14,18 @@ from werkzeug.security import generate_password_hash
 # (nome, email, password, papel)
 # Nota: estas contas são criadas diretamente na BD, por isso não passam pela
 # regra "palavra-passe com pelo menos 6 caracteres" do registo.
+#
+# Segurança: as palavras-passe podem (e, num servidor público como o Render,
+# devem) ser definidas em variáveis de ambiente, para não ficarem à vista no
+# GitHub. Se a variável não existir, usa-se o valor de demonstração (só para
+# testar no próprio PC).
 UTILIZADORES = [
-    ("Administrador", "admin@ipt.pt", "admin", "admin"),           # id 1
-    ("Diogo Santos", "dfpds2005@gmail.com", "diogo", "utilizador"),  # id 2
-    ("Gabriel Vital", "vital.gabriel2006@gmail.com", "gabriel", "utilizador"),  # id 3
+    ("Administrador", "admin@ipt.pt",
+     os.environ.get("PASSWORD_ADMIN", "admin"), "admin"),                 # id 1
+    ("Diogo Santos", "dfpds2005@gmail.com",
+     os.environ.get("PASSWORD_DIOGO", "diogo"), "utilizador"),            # id 2
+    ("Gabriel Vital", "vital.gabriel2006@gmail.com",
+     os.environ.get("PASSWORD_GABRIEL", "gabriel"), "utilizador"),        # id 3
 ]
 
 # dono = id do utilizador (2 = Diogo, 3 = Gabriel)

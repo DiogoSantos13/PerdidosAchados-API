@@ -7,3 +7,12 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app --bind 0.0.0.0:$PORT
+    # Palavras-passe das contas iniciais (ver seed.py). "sync: false" faz o Render
+    # pedir o valor no painel, em vez de o guardar neste ficheiro público.
+    envVars:
+      - key: PASSWORD_ADMIN
+        sync: false
+      - key: PASSWORD_DIOGO
+        sync: false
+      - key: PASSWORD_GABRIEL
+        sync: false

@@ -33,6 +33,11 @@ e o primeiro pedido depois de um período parado pode demorar ~1 minuto.
 
 ## Contas iniciais
 
+As palavras-passe abaixo são as de **demonstração**, usadas quando a API corre no PC.
+No Render devem ser trocadas: em *Environment* definir `PASSWORD_ADMIN`, `PASSWORD_DIOGO`
+e `PASSWORD_GABRIEL`. As contas são criadas só quando a base de dados é nova; no plano
+gratuito isso acontece a cada reinício do serviço, por isso passam logo a usar as novas.
+
 | Papel | E-mail | Palavra-passe |
 |---|---|---|
 | Administrador | admin@ipt.pt | admin |
