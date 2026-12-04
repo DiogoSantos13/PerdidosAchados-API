@@ -7,34 +7,28 @@ do campus de Tomar (Quinta do Contador) — ajustem-nas se quiserem maior rigor.
 """
 
 import os
-import secrets
 from datetime import date, datetime, timedelta
 
 from werkzeug.security import generate_password_hash
 
-# (nome, email, variável de ambiente com a palavra-passe, papel)
+# (nome, email, variável de ambiente, palavra-passe por omissão, papel)
 #
-# Segurança (a API no Render é pública e este ficheiro está no GitHub):
-#  - os e-mails são de demonstração (domínio reservado example.com), não os nossos;
-#  - as palavras-passe NÃO estão no código: vêm das variáveis de ambiente
-#    PASSWORD_ADMIN, PASSWORD_DIOGO e PASSWORD_GABRIEL (no Render: Environment).
-#    Se a variável não existir, gera-se uma palavra-passe aleatória e ela é
-#    escrita na consola/logs quando a base de dados é criada.
+# As palavras-passe podem ser trocadas sem mexer no código, com as variáveis de
+# ambiente PASSWORD_ADMIN, PASSWORD_DIOGO e PASSWORD_GABRIEL (no Render:
+# Environment). Sem variável, usa-se a palavra-passe por omissão desta tabela.
+# Nota: estas contas são criadas diretamente na BD, por isso não passam pela
+# regra "palavra-passe com pelo menos 6 caracteres" do registo.
 UTILIZADORES = [
-    ("Administrador", "admin@example.com", "PASSWORD_ADMIN", "admin"),          # id 1
-    ("Diogo Santos", "diogo@example.com", "PASSWORD_DIOGO", "utilizador"),      # id 2
-    ("Gabriel Vital", "gabriel@example.com", "PASSWORD_GABRIEL", "utilizador"),  # id 3
+    ("Administrador", "admin@ipt.pt", "PASSWORD_ADMIN", "admin", "admin"),                    # id 1
+    ("Diogo Santos", "aluno27223@ipt.pt", "PASSWORD_DIOGO", "Diogo123", "utilizador"),        # id 2
+    ("Gabriel Vital", "aluno27217@ipt.pt", "PASSWORD_GABRIEL", "Gabriel123", "utilizador"),   # id 3
 ]
 
 
-def palavra_passe_inicial(variavel, email):
-    """Lê a palavra-passe da variável de ambiente; se não existir, gera uma aleatória."""
-    valor = os.environ.get(variavel)
-    if valor:
-        return valor
-    valor = secrets.token_urlsafe(9)   # 12 caracteres aleatórios
-    print(f"[seed] {variavel} não definida: palavra-passe de {email} = {valor}", flush=True)
-    return valor
+def palavra_passe_inicial(variavel, por_omissao):
+    """Lê a palavra-passe da variável de ambiente; se não existir, usa a por omissão."""
+    return os.environ.get(variavel) or por_omissao
+
 
 # dono = id do utilizador (2 = Diogo, 3 = Gabriel)
 # (dono, tipo, titulo, descricao, categoria, local, lat, lon, dias_atras, estado)
@@ -95,8 +89,8 @@ def inserir_dados_iniciais(bd):
     if bd.execute("SELECT COUNT(*) FROM utilizadores").fetchone()[0] > 0:
         return
 
-    for nome, email, variavel, papel in UTILIZADORES:
-        password = palavra_passe_inicial(variavel, email)
+    for nome, email, variavel, por_omissao, papel in UTILIZADORES:
+        password = palavra_passe_inicial(variavel, por_omissao)
         bd.execute(
             "INSERT INTO utilizadores (nome, email, password_hash, papel) VALUES (?, ?, ?, ?)",
             (nome, email, generate_password_hash(password), papel),

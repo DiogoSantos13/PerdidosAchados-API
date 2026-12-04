@@ -35,20 +35,14 @@ e o primeiro pedido depois de um período parado pode demorar ~1 minuto.
 
 | Papel | E-mail | Palavra-passe |
 |---|---|---|
-| Administrador | admin@example.com | variável `PASSWORD_ADMIN` |
-| Utilizador | diogo@example.com | variável `PASSWORD_DIOGO` |
-| Utilizador | gabriel@example.com | variável `PASSWORD_GABRIEL` |
+| Administrador | admin@ipt.pt | admin |
+| Utilizador (Diogo Santos) | aluno27223@ipt.pt | Diogo123 |
+| Utilizador (Gabriel Vital) | aluno27217@ipt.pt | Gabriel123 |
 
-As palavras-passe **não estão no código**. São lidas das variáveis de ambiente quando a
-base de dados é criada:
-
-- **No Render:** no serviço → *Environment* → acrescentar as três variáveis → *Save*.
-  O serviço reinicia e, no plano gratuito, a base de dados é criada de novo com elas.
-- **No PC:** antes de `python app.py`, definir as variáveis (PowerShell:
-  `$env:PASSWORD_ADMIN="..."`), ou não definir nada: nesse caso é gerada uma palavra-passe
-  aleatória para cada conta e escrita na consola (no Render, nos *Logs*).
-
-Para recriar as contas no PC: parar a API, apagar `perdidos_achados.db` e voltar a arrancar.
+As palavras-passe podem ser trocadas sem mexer no código, com as variáveis de ambiente
+`PASSWORD_ADMIN`, `PASSWORD_DIOGO` e `PASSWORD_GABRIEL` (no Render: serviço → *Environment*).
+As contas são criadas quando a base de dados é nova; no plano gratuito do Render isso acontece
+a cada reinício. No PC, para as recriar: parar a API, apagar `perdidos_achados.db` e voltar a arrancar.
 
 ## Endpoints
 
