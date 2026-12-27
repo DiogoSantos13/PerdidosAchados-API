@@ -184,6 +184,7 @@ def utilizador_autenticado():
 
 
 def utilizador_para_json(u):
+    """Converte uma linha da tabela utilizadores no JSON enviado à app (sem o hash da palavra-passe)."""
     return {"id": u["id"], "nome": u["nome"], "email": u["email"], "papel": u["papel"]}
 
 
@@ -254,6 +255,7 @@ def validar_objeto(dados, parcial):
     campos = {}
 
     def texto(nome, minimo, maximo, etiqueta):
+        """Valida o tamanho de um campo de texto; devolve a mensagem de erro, ou None se estiver bem."""
         if nome not in dados:
             return f"O campo '{etiqueta}' é obrigatório." if not parcial else None
         valor = str(dados[nome] or "").strip()
@@ -346,6 +348,7 @@ def apagar_foto(nome):
 # ----------------------------------------------------------------------------
 @app.post("/api/auth/registar")
 def registar():
+    """POST /api/auth/registar — cria uma conta (valida nome, e-mail e palavra-passe) e devolve logo o token."""
     dados = request.get_json(silent=True) or {}
     nome = str(dados.get("nome") or "").strip()
     email = str(dados.get("email") or "").strip().lower()
@@ -376,6 +379,7 @@ def registar():
 
 @app.post("/api/auth/login")
 def login():
+    """POST /api/auth/login — confirma o e-mail e a palavra-passe e devolve um JWT e os dados do utilizador."""
     dados = request.get_json(silent=True) or {}
     email = str(dados.get("email") or "").strip().lower()
     password = str(dados.get("password") or "")
@@ -445,6 +449,7 @@ def listar_objetos():
 
 @app.get("/api/objetos/meus")
 def listar_meus_objetos():
+    """GET /api/objetos/meus — objetos publicados pelo utilizador com sessão (exige login)."""
     utilizador = utilizador_autenticado()
     if utilizador is None:
         return erro("É necessário iniciar sessão.", 401)
@@ -456,11 +461,13 @@ def listar_meus_objetos():
 
 
 def procurar_objeto(objeto_id):
+    """Devolve a linha do objeto com este id (com o nome do dono), ou None se não existir."""
     return obter_bd().execute(SQL_OBJETOS + " WHERE o.id = ?", (objeto_id,)).fetchone()
 
 
 @app.get("/api/objetos/<int:objeto_id>")
 def obter_objeto(objeto_id):
+    """GET /api/objetos/<id> — um objeto; o contacto só vem se houver sessão."""
     linha = procurar_objeto(objeto_id)
     if linha is None:
         return erro("Objeto não encontrado.", 404)
@@ -469,6 +476,7 @@ def obter_objeto(objeto_id):
 
 @app.post("/api/objetos")
 def criar_objeto():
+    """POST /api/objetos — publica um objeto (exige login): valida, guarda a foto e insere na BD."""
     utilizador = utilizador_autenticado()
     if utilizador is None:
         return erro("É necessário iniciar sessão para publicar.", 401)
@@ -519,6 +527,7 @@ def verificar_permissao(objeto_id):
 
 @app.put("/api/objetos/<int:objeto_id>")
 def alterar_objeto(objeto_id):
+    """PUT /api/objetos/<id> — altera só os campos enviados (dono ou admin; senão 403)."""
     _utilizador, linha, resposta = verificar_permissao(objeto_id)
     if resposta:
         return resposta
@@ -548,6 +557,7 @@ def alterar_objeto(objeto_id):
 
 @app.delete("/api/objetos/<int:objeto_id>")
 def eliminar_objeto(objeto_id):
+    """DELETE /api/objetos/<id> — elimina o objeto e a fotografia (dono ou admin)."""
     _utilizador, linha, resposta = verificar_permissao(objeto_id)
     if resposta:
         return resposta
@@ -560,6 +570,7 @@ def eliminar_objeto(objeto_id):
 
 @app.get("/api/fotos/<path:ficheiro>")
 def obter_foto(ficheiro):
+    """GET /api/fotos/<ficheiro> — devolve a imagem; send_from_directory impede sair da pasta fotos."""
     return send_from_directory(PASTA_FOTOS, ficheiro)
 
 
@@ -568,21 +579,25 @@ def obter_foto(ficheiro):
 # ----------------------------------------------------------------------------
 @app.errorhandler(404)
 def nao_encontrado(_e):
+    """Erro 404 em JSON (caminho inexistente)."""
     return erro("Recurso não encontrado.", 404)
 
 
 @app.errorhandler(405)
 def metodo_nao_permitido(_e):
+    """Erro 405 em JSON (método HTTP errado para o caminho)."""
     return erro("Método não permitido.", 405)
 
 
 @app.errorhandler(413)
 def demasiado_grande(_e):
+    """Erro 413 em JSON (pedido maior que o limite de 8 MB)."""
     return erro("A fotografia é demasiado grande.", 413)
 
 
 @app.errorhandler(500)
 def erro_interno(_e):
+    """Erro 500 em JSON, sem mostrar detalhes internos à app."""
     return erro("Erro interno do servidor.", 500)
 
 
