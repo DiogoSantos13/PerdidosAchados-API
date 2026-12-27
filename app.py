@@ -32,6 +32,8 @@ import os
 import re
 import secrets
 import sqlite3
+import time
+from collections import defaultdict, deque
 from datetime import date, datetime, timedelta
 
 import jwt   # biblioteca PyJWT
@@ -63,6 +65,42 @@ VALIDADE_SESSAO = timedelta(days=30)
 # de ser válidos sempre que a API reinicia (obriga a novo login).
 JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_hex(32)
 JWT_ALGORITMO = "HS256"
+
+# Limite de tentativas (proteção contra adivinhar palavras-passe à força e contra
+# a criação de contas em massa). Guarda, em memória, a hora de cada tentativa;
+# reinicia com a API, o que chega para este trabalho (não é partilhado entre
+# processos, por isso o Render deve correr com um só worker).
+MAX_FALHAS_LOGIN = 5          # falhas por e-mail ...
+JANELA_LOGIN = 60             # ... em 60 segundos
+MAX_REGISTOS = 10             # contas criadas por endereço ...
+JANELA_REGISTOS = 600         # ... em 10 minutos
+_tentativas = defaultdict(deque)
+
+
+def limite_excedido(chave, maximo, janela):
+    """Devolve True se já houve `maximo` tentativas com esta chave nos últimos `janela` segundos."""
+    agora = time.monotonic()
+    fila = _tentativas[chave]
+    while fila and agora - fila[0] > janela:
+        fila.popleft()
+    if not fila:
+        _tentativas.pop(chave, None)   # não acumular chaves antigas
+        return False
+    return len(fila) >= maximo
+
+
+def registar_tentativa(chave):
+    """Regista agora uma tentativa para esta chave."""
+    _tentativas[chave].append(time.monotonic())
+
+
+def endereco_do_cliente():
+    """Endereço IP do cliente. Atrás do proxy do Render usa o último valor de X-Forwarded-For
+    (o que o próprio proxy acrescentou, e que o cliente não consegue falsificar)."""
+    reencaminhado = request.headers.get("X-Forwarded-For", "")
+    if reencaminhado:
+        return reencaminhado.split(",")[-1].strip()
+    return request.remote_addr or "desconhecido"
 
 app = Flask(__name__)
 # limita o tamanho dos pedidos (as fotografias chegam em Base64 dentro do JSON)
@@ -361,9 +399,14 @@ def registar():
     if len(password) < 6:
         return erro("A palavra-passe deve ter pelo menos 6 caracteres.", 400)
 
+    chave = "registar:" + endereco_do_cliente()
+    if limite_excedido(chave, MAX_REGISTOS, JANELA_REGISTOS):
+        return erro("Demasiados registos a partir deste endereço. Tente mais tarde.", 429)
+
     bd = obter_bd()
     if bd.execute("SELECT 1 FROM utilizadores WHERE email = ?", (email,)).fetchone():
         return erro("Já existe uma conta com este e-mail.", 409)
+    registar_tentativa(chave)
 
     cursor = bd.execute(
         "INSERT INTO utilizadores (nome, email, password_hash) VALUES (?, ?, ?)",
@@ -384,13 +427,19 @@ def login():
     email = str(dados.get("email") or "").strip().lower()
     password = str(dados.get("password") or "")
 
+    chave = "login:" + email
+    if limite_excedido(chave, MAX_FALHAS_LOGIN, JANELA_LOGIN):
+        return erro("Demasiadas tentativas falhadas. Aguarde um minuto e tente de novo.", 429)
+
     bd = obter_bd()
     utilizador = bd.execute(
         "SELECT * FROM utilizadores WHERE email = ?", (email,)
     ).fetchone()
     if utilizador is None or not check_password_hash(utilizador["password_hash"], password):
+        registar_tentativa(chave)
         return erro("E-mail ou palavra-passe incorretos.", 401)
 
+    _tentativas.pop(chave, None)   # login certo: apaga as falhas anteriores
     token = criar_sessao(utilizador["id"])
     bd.commit()
     return jsonify({"token": token, "utilizador": utilizador_para_json(utilizador)})
@@ -572,6 +621,13 @@ def eliminar_objeto(objeto_id):
 def obter_foto(ficheiro):
     """GET /api/fotos/<ficheiro> — devolve a imagem; send_from_directory impede sair da pasta fotos."""
     return send_from_directory(PASTA_FOTOS, ficheiro)
+
+
+@app.after_request
+def cabecalhos_de_seguranca(resposta):
+    """Impede o cliente de "adivinhar" o tipo de um ficheiro (uma foto nunca é executada como outra coisa)."""
+    resposta.headers["X-Content-Type-Options"] = "nosniff"
+    return resposta
 
 
 # ----------------------------------------------------------------------------
